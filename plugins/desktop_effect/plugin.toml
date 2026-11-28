@@ -1,0 +1,9 @@
+[plugin]
+id = "com.interwovencode.desktop_effect"
+name = "桌面鼠标移动特效"
+version = "1.0.0"
+api_version = 2
+entry_module = "plugin"
+entry_callable = "register"
+description = "为桌面添加跟随鼠标移动的几何粒子连线与三角网格特效。"
+enabled_by_default = true

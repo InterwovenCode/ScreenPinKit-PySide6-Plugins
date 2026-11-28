@@ -1,0 +1,9 @@
+[plugin]
+id = "com.interwovencode.qr_code_reader"
+name = "二维码识别"
+version = "1.0.0"
+api_version = 2
+entry_module = "plugin"
+entry_callable = "register"
+description = "在贴图右键菜单提供二维码识别，支持普通二维码与 LSB 隐藏二维码水印提取。"
+enabled_by_default = true

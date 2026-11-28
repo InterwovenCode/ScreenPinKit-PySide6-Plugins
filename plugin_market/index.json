@@ -1,4 +1,229 @@
 {
   "schema": 2,
-  "plugins": []
+  "plugins": [
+    {
+      "id": "com.interwovencode.desktop_clock",
+      "name": {
+        "zh": "桌面时钟",
+        "en": "Desktop Clock"
+      },
+      "description": {
+        "zh": "在桌面右下角添加拟物表盘时钟挂件，支持自由拖拽保存位置与托盘快捷显隐。",
+        "en": "Add a draggable analog clock widget to the desktop corner with a tray visibility toggle."
+      },
+      "author": "yaoxuanzhi",
+      "homepage": "https://github.com/InterwovenCode/ScreenPinKit-PySide6-Plugins/tree/main/plugins/desktop_clock",
+      "tags": [
+        "桌面",
+        "时钟",
+        "挂件"
+      ],
+      "platforms": [
+        "win32",
+        "darwin",
+        "linux"
+      ],
+      "icon": "https://raw.githubusercontent.com/InterwovenCode/ScreenPinKit-PySide6-Plugins/v1.0.0/plugins/desktop_clock/icons/desktop_clock.svg",
+      "screenshots": [
+        "https://raw.githubusercontent.com/InterwovenCode/ScreenPinKit-PySide6-Plugins/v1.0.0/plugins/desktop_clock/preview/desktop_clock_preview1.png",
+        "https://raw.githubusercontent.com/InterwovenCode/ScreenPinKit-PySide6-Plugins/v1.0.0/plugins/desktop_clock/preview/desktop_clock_preview2.png"
+      ],
+      "version": "1.0.0",
+      "api_version": 2,
+      "source": {
+        "repository": "https://github.com/InterwovenCode/ScreenPinKit-PySide6-Plugins.git",
+        "ref": "v1.0.0",
+        "subdir": "plugins/desktop_clock"
+      }
+    },
+    {
+      "id": "com.interwovencode.combine_watermark",
+      "name": {
+        "zh": "嵌入水印",
+        "en": "Embed Watermark"
+      },
+      "description": {
+        "zh": "在保存或复制贴图时自动将自定义文本编码为二维码，经 RGB 最低有效位（LSB）隐写嵌入图像。",
+        "en": "Embed a custom QR code into RGB least-significant bits (LSB) when saving or copying a pin."
+      },
+      "author": "yaoxuanzhi",
+      "homepage": "https://github.com/InterwovenCode/ScreenPinKit-PySide6-Plugins/tree/main/plugins/combine_watermark",
+      "tags": [
+        "水印",
+        "隐写",
+        "导出"
+      ],
+      "platforms": [
+        "win32",
+        "darwin",
+        "linux"
+      ],
+      "icon": "https://raw.githubusercontent.com/InterwovenCode/ScreenPinKit-PySide6-Plugins/v1.0.0/plugins/combine_watermark/icons/watermark.svg",
+      "screenshots": [],
+      "version": "1.0.0",
+      "api_version": 2,
+      "source": {
+        "repository": "https://github.com/InterwovenCode/ScreenPinKit-PySide6-Plugins.git",
+        "ref": "v1.0.0",
+        "subdir": "plugins/combine_watermark"
+      }
+    },
+    {
+      "id": "com.interwovencode.qr_code_reader",
+      "name": {
+        "zh": "二维码识别",
+        "en": "QR Code Reader"
+      },
+      "description": {
+        "zh": "在贴图右键菜单中添加“识别二维码 / 水印”，支持识别画面二维码及提取 LSB 隐藏二维码水印并自动复制。",
+        "en": "Decode visible QR codes or hidden LSB watermarks from the pin context menu and copy to clipboard."
+      },
+      "author": "yaoxuanzhi",
+      "homepage": "https://github.com/InterwovenCode/ScreenPinKit-PySide6-Plugins/tree/main/plugins/qr_code_reader",
+      "tags": [
+        "二维码",
+        "水印",
+        "识别"
+      ],
+      "platforms": [
+        "win32",
+        "darwin",
+        "linux"
+      ],
+      "icon": "https://raw.githubusercontent.com/InterwovenCode/ScreenPinKit-PySide6-Plugins/v1.0.0/plugins/qr_code_reader/icons/qr_code.svg",
+      "screenshots": [],
+      "version": "1.0.0",
+      "api_version": 2,
+      "source": {
+        "repository": "https://github.com/InterwovenCode/ScreenPinKit-PySide6-Plugins.git",
+        "ref": "v1.0.0",
+        "subdir": "plugins/qr_code_reader"
+      }
+    },
+    {
+      "id": "com.interwovencode.desktop_effect",
+      "name": {
+        "zh": "桌面鼠标移动特效",
+        "en": "Desktop Particle Effect"
+      },
+      "description": {
+        "zh": "为桌面叠加透明穿透的几何粒子连线与三角网格动画，跟随鼠标移动交互并支持托盘快捷开关。",
+        "en": "Click-through desktop constellation particle overlay that reacts to cursor movement."
+      },
+      "author": "yaoxuanzhi",
+      "homepage": "https://github.com/InterwovenCode/ScreenPinKit-PySide6-Plugins/tree/main/plugins/desktop_effect",
+      "tags": [
+        "桌面",
+        "特效",
+        "粒子"
+      ],
+      "platforms": [
+        "win32",
+        "darwin",
+        "linux"
+      ],
+      "icon": "https://raw.githubusercontent.com/InterwovenCode/ScreenPinKit-PySide6-Plugins/v1.0.0/plugins/desktop_effect/icons/desktop_effect.svg",
+      "screenshots": [],
+      "version": "1.0.0",
+      "api_version": 2,
+      "source": {
+        "repository": "https://github.com/InterwovenCode/ScreenPinKit-PySide6-Plugins.git",
+        "ref": "v1.0.0",
+        "subdir": "plugins/desktop_effect"
+      }
+    },
+    {
+      "id": "com.interwovencode.mouse_click_effect",
+      "name": {
+        "zh": "鼠标点击特效",
+        "en": "Mouse Click Ripple"
+      },
+      "description": {
+        "zh": "在 Windows 桌面每次鼠标左键点击处绽放柔和环形水波纹动画，完全鼠标穿透不遮挡输入。",
+        "en": "Show a click-through expanding water ripple wherever the left mouse button is pressed on Windows."
+      },
+      "author": "yaoxuanzhi",
+      "homepage": "https://github.com/InterwovenCode/ScreenPinKit-PySide6-Plugins/tree/main/plugins/mouse_click_effect",
+      "tags": [
+        "鼠标",
+        "点击",
+        "特效"
+      ],
+      "platforms": [
+        "win32"
+      ],
+      "icon": "https://raw.githubusercontent.com/InterwovenCode/ScreenPinKit-PySide6-Plugins/v1.0.0/plugins/mouse_click_effect/icons/mouse_click_effect.svg",
+      "screenshots": [],
+      "version": "1.0.0",
+      "api_version": 2,
+      "source": {
+        "repository": "https://github.com/InterwovenCode/ScreenPinKit-PySide6-Plugins.git",
+        "ref": "v1.0.0",
+        "subdir": "plugins/mouse_click_effect"
+      }
+    },
+    {
+      "id": "com.interwovencode.global_hotkey_viewer",
+      "name": {
+        "zh": "全局快捷键查看器",
+        "en": "Global Hotkey Viewer"
+      },
+      "description": {
+        "zh": "在系统托盘“插件”子菜单中一键查看当前已配置的全局快捷键清单并复制到剪贴板。",
+        "en": "Inspect current global hotkey bindings from the tray Plugins menu and copy them to clipboard."
+      },
+      "author": "yaoxuanzhi",
+      "homepage": "https://github.com/InterwovenCode/ScreenPinKit-PySide6-Plugins/tree/main/plugins/global_hotkey_viewer",
+      "tags": [
+        "快捷键",
+        "工具"
+      ],
+      "platforms": [
+        "win32",
+        "darwin",
+        "linux"
+      ],
+      "icon": "https://raw.githubusercontent.com/InterwovenCode/ScreenPinKit-PySide6-Plugins/v1.0.0/plugins/global_hotkey_viewer/icons/hotkey_viewer.svg",
+      "screenshots": [],
+      "version": "1.0.0",
+      "api_version": 2,
+      "source": {
+        "repository": "https://github.com/InterwovenCode/ScreenPinKit-PySide6-Plugins.git",
+        "ref": "v1.0.0",
+        "subdir": "plugins/global_hotkey_viewer"
+      }
+    },
+    {
+      "id": "com.interwovencode.plugin_template",
+      "name": {
+        "zh": "插件开发模板",
+        "en": "Plugin Starter Template"
+      },
+      "description": {
+        "zh": "面向插件开发者的 Plugin API v2 最小参考模板，演示工具栏动作、贴图右键菜单、托盘菜单与数据目录（安装后默认禁用）。",
+        "en": "Minimal Plugin API v2 starter template demonstrating toolbar, pin menu, tray action, and data_dir."
+      },
+      "author": "yaoxuanzhi",
+      "homepage": "https://github.com/InterwovenCode/ScreenPinKit-PySide6-Plugins/tree/main/plugins/plugin_template",
+      "tags": [
+        "模板",
+        "示例",
+        "开发"
+      ],
+      "platforms": [
+        "win32",
+        "darwin",
+        "linux"
+      ],
+      "icon": "https://raw.githubusercontent.com/InterwovenCode/ScreenPinKit-PySide6-Plugins/v1.0.0/plugins/plugin_template/icons/plugin_template.svg",
+      "screenshots": [],
+      "version": "1.0.0",
+      "api_version": 2,
+      "source": {
+        "repository": "https://github.com/InterwovenCode/ScreenPinKit-PySide6-Plugins.git",
+        "ref": "v1.0.0",
+        "subdir": "plugins/plugin_template"
+      }
+    }
+  ]
 }

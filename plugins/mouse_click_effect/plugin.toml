@@ -1,0 +1,9 @@
+[plugin]
+id = "com.interwovencode.mouse_click_effect"
+name = "鼠标点击特效"
+version = "1.0.0"
+api_version = 2
+entry_module = "plugin"
+entry_callable = "register"
+description = "在 Windows 桌面每次鼠标左键按下处绽放环形水波纹动画。"
+enabled_by_default = true

@@ -1,0 +1,9 @@
+[plugin]
+id = "com.interwovencode.global_hotkey_viewer"
+name = "全局快捷键查看器"
+version = "1.0.0"
+api_version = 2
+entry_module = "plugin"
+entry_callable = "register"
+description = "在系统托盘插件菜单中一键查看当前已配置的全局快捷键并复制清单。"
+enabled_by_default = true

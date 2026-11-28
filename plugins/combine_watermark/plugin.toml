@@ -1,0 +1,9 @@
+[plugin]
+id = "com.interwovencode.combine_watermark"
+name = "嵌入水印"
+version = "1.0.0"
+api_version = 2
+entry_module = "plugin"
+entry_callable = "register"
+description = "在复制或保存贴图时将自定义文本生成二维码并经 LSB 隐写嵌入图像。"
+enabled_by_default = true

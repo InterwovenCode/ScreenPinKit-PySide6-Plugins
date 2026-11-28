@@ -1,0 +1,9 @@
+[plugin]
+id = "com.interwovencode.desktop_clock"
+name = "桌面时钟"
+version = "1.0.0"
+api_version = 2
+entry_module = "plugin"
+entry_callable = "register"
+description = "在桌面右下角添加拟物表盘时钟挂件，支持拖拽与托盘开关。"
+enabled_by_default = true
