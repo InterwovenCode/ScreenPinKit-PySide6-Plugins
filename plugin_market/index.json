@@ -139,26 +139,27 @@
         "en": "Mouse Click Ripple"
       },
       "description": {
-        "zh": "在 Windows 桌面每次鼠标左键点击处绽放柔和环形水波纹动画，完全鼠标穿透不遮挡输入。",
-        "en": "Show a click-through expanding water ripple wherever the left mouse button is pressed on Windows."
+        "zh": "在 Windows 桌面左键点击处绽放 5 款可切换粒子特效（星芒迸发、霓虹礼花、流光双环、萤火微尘、水墨涟漪），托盘一键切换且完全鼠标穿透。",
+        "en": "Show 5 switchable click-through particle effects (Starburst, Confetti, Cyber Pulse, Firefly, Ripple) on left click."
       },
       "author": "yaoxuanzhi",
       "homepage": "https://github.com/InterwovenCode/ScreenPinKit-PySide6-Plugins/tree/main/plugins/mouse_click_effect",
       "tags": [
         "鼠标",
         "点击",
+        "粒子",
         "特效"
       ],
       "platforms": [
         "win32"
       ],
-      "icon": "https://raw.githubusercontent.com/InterwovenCode/ScreenPinKit-PySide6-Plugins/v1.0.1/plugins/mouse_click_effect/icons/mouse_click_effect.svg",
+      "icon": "https://raw.githubusercontent.com/InterwovenCode/ScreenPinKit-PySide6-Plugins/v1.1.0/plugins/mouse_click_effect/icons/mouse_click_effect.svg",
       "screenshots": [],
-      "version": "1.0.1",
+      "version": "1.1.0",
       "api_version": 2,
       "source": {
         "repository": "https://github.com/InterwovenCode/ScreenPinKit-PySide6-Plugins.git",
-        "ref": "v1.0.1",
+        "ref": "v1.1.0",
         "subdir": "plugins/mouse_click_effect"
       }
     },

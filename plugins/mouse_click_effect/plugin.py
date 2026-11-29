@@ -1,19 +1,25 @@
-"""Global mouse left-click water ripple effect for Windows (Plugin API v2)."""
+"""Multi-preset mouse left-click particle & ripple effects for Windows (Plugin API v2)."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
 import ctypes
-import sys
+from dataclasses import dataclass
+import json
+import math
 from pathlib import Path
+import random
+import sys
 
-from PySide6.QtCore import QObject, QPoint, QPointF, Qt, QTimer, QVariantAnimation
+from PySide6.QtCore import QObject, QPoint, QPointF, QRectF, Qt, QTimer, QVariantAnimation
 from PySide6.QtGui import (
     QColor,
     QCursor,
     QIcon,
     QPainter,
     QPainterPath,
+    QPen,
+    QRadialGradient,
     QRasterWindow,
     QSurfaceFormat,
 )
@@ -29,30 +35,128 @@ PLUGIN_ID = "com.interwovencode.mouse_click_effect"
 _ICON_PATH = Path(__file__).resolve().parent / "icons" / "mouse_click_effect.svg"
 _VK_LBUTTON = 0x01
 
+DEFAULT_PRESET = "starburst"
+PRESET_DEFS: tuple[tuple[str, str, str, int], ...] = (
+    ("starburst", "星芒迸发", "Starburst Sparks", 460),
+    ("confetti", "霓虹礼花", "Confetti Pop", 520),
+    ("cyber", "流光双环", "Cyber Pulse", 440),
+    ("firefly", "萤火微尘", "Firefly Bloom", 540),
+    ("ripple", "水墨涟漪", "Ripple Droplets", 500),
+)
+PRESET_DURATIONS: dict[str, int] = {pid: dur for pid, _zh, _en, dur in PRESET_DEFS}
+
 
 def _t(zh: str, en: str) -> str:
     return en if get_language() == "en" else zh
 
 
-class ClickRippleWindow(QRasterWindow):
-    """Transient non-activating, click-through expanding ring ripple window.
+def _ease_out_cubic(t: float) -> float:
+    inv = 1.0 - t
+    return 1.0 - inv * inv * inv
 
-    Uses ``QRasterWindow`` with ``WindowDoesNotAcceptFocus`` instead of ``QWidget`` so showing
-    a ripple mid-click never steals Win32 activation from popups and never triggers QtWidgets'
-    ``QWidgetWindow::event(QEvent::WindowBlocked)`` (which resets global ``qt_button_down``
-    inside modal dialogs such as ``QColorDialog`` and ``QFontDialog``).
+
+def _ease_out_quart(t: float) -> float:
+    inv = 1.0 - t
+    inv2 = inv * inv
+    return 1.0 - inv2 * inv2
+
+
+def _with_alpha(hex_color: str, alpha: float) -> QColor:
+    color = QColor(hex_color)
+    color.setAlpha(max(0, min(255, int(round(alpha)))))
+    return color
+
+
+@dataclass(frozen=True)
+class _StarParticle:
+    angle: float
+    dist: float
+    size: float
+    is_star: bool
+    color: str
+    delay: float
+
+
+@dataclass(frozen=True)
+class _ConfettiParticle:
+    vx: float
+    vy: float
+    rot: float
+    vrot: float
+    size: float
+    shape: str
+    color: str
+
+
+@dataclass(frozen=True)
+class _CyberParticle:
+    angle: float
+    swirl: float
+    dist: float
+    size: float
+    color: str
+
+
+@dataclass(frozen=True)
+class _FireflyParticle:
+    angle: float
+    dist: float
+    lift: float
+    phase: float
+    size: float
+    color: str
+
+
+@dataclass(frozen=True)
+class _DropletParticle:
+    angle: float
+    dist: float
+    size: float
+    color: str
+
+
+def _star_path(radius: float) -> QPainterPath:
+    path = QPainterPath()
+    outer = radius * 1.45
+    inner = radius * 0.42
+    for idx in range(8):
+        r = outer if idx % 2 == 0 else inner
+        ang = idx * (math.pi / 4.0)
+        px = math.cos(ang) * r
+        py = math.sin(ang) * r
+        if idx == 0:
+            path.moveTo(px, py)
+        else:
+            path.lineTo(px, py)
+    path.closeSubpath()
+    return path
+
+
+class ClickRippleWindow(QRasterWindow):
+    """Non-activating, click-through particle & ripple window rendered via ``QRasterWindow``.
+
+    Uses ``QRasterWindow`` with ``WindowDoesNotAcceptFocus`` instead of ``QWidget`` so spawning
+    effects mid-click never steals Win32 activation from popups and never triggers QtWidgets'
+    ``QWidgetWindow::event(QEvent::WindowBlocked)`` inside modal dialogs.
     """
 
-    OUTER_RADIUS = 40.0
+    DIAMETER = 136
 
     def __init__(
         self,
         center_pos: QPoint,
+        *,
+        preset: str = DEFAULT_PRESET,
         on_finished: Callable[[ClickRippleWindow], None] | None = None,
     ) -> None:
         super().__init__(None)
+        self.preset = preset if preset in PRESET_DURATIONS else DEFAULT_PRESET
         self._on_finished = on_finished
         self._closed = False
+        self._progress = 0.0
+        self._base_angle = random.uniform(0.0, math.tau)
+        self._particles = self._build_particles(self.preset, self._base_angle)
+
         surface = QSurfaceFormat()
         surface.setAlphaBufferSize(8)
         self.setFormat(surface)
@@ -64,17 +168,86 @@ class ClickRippleWindow(QRasterWindow):
             | Qt.WindowType.WindowDoesNotAcceptFocus
         )
 
-        diameter = int(self.OUTER_RADIUS * 2 + 12)
-        self.resize(diameter, diameter)
-        self.setPosition(center_pos.x() - diameter // 2, center_pos.y() - diameter // 2)
+        half = self.DIAMETER // 2
+        self.resize(self.DIAMETER, self.DIAMETER)
+        self.setPosition(center_pos.x() - half, center_pos.y() - half)
 
-        self._inner_radius = 4.0
+        self._duration_ms = PRESET_DURATIONS[self.preset]
         self._anim = QVariantAnimation(self)
-        self._anim.setStartValue(4.0)
-        self._anim.setEndValue(self.OUTER_RADIUS)
-        self._anim.setDuration(380)
+        self._anim.setStartValue(0.0)
+        self._anim.setEndValue(1.0)
+        self._anim.setDuration(self._duration_ms)
         self._anim.valueChanged.connect(self._on_value_changed)
         self._anim.finished.connect(self.finish)
+
+    @staticmethod
+    def _build_particles(preset: str, base_angle: float) -> tuple[object, ...]:
+        if preset == "starburst":
+            palette = ("#FACC15", "#FB923C", "#FEF08A", "#F59E0B")
+            return tuple(
+                _StarParticle(
+                    angle=base_angle + (i / 14.0) * math.tau + random.uniform(-0.14, 0.14),
+                    dist=random.uniform(34.0, 54.0),
+                    size=random.uniform(2.2, 4.0),
+                    is_star=(i % 2 == 0),
+                    color=palette[i % len(palette)],
+                    delay=random.uniform(0.0, 0.08),
+                )
+                for i in range(14)
+            )
+        if preset == "confetti":
+            palette = ("#38BDF8", "#FB7185", "#34D399", "#FBBF24", "#A78BFA")
+            shapes = ("circle", "rect", "diamond")
+            items = []
+            for i in range(16):
+                ang = base_angle + (i / 16.0) * math.tau + random.uniform(-0.22, 0.22)
+                speed = random.uniform(65.0, 116.0)
+                items.append(
+                    _ConfettiParticle(
+                        vx=math.cos(ang) * speed,
+                        vy=math.sin(ang) * speed - random.uniform(10.0, 26.0),
+                        rot=random.uniform(0.0, math.tau),
+                        vrot=random.uniform(-7.0, 7.0),
+                        size=random.uniform(2.8, 4.5),
+                        shape=shapes[i % len(shapes)],
+                        color=palette[i % len(palette)],
+                    )
+                )
+            return tuple(items)
+        if preset == "cyber":
+            palette = ("#22D3EE", "#818CF8", "#38BDF8")
+            return tuple(
+                _CyberParticle(
+                    angle=base_angle + (i / 10.0) * math.tau,
+                    swirl=random.uniform(0.38, 0.65),
+                    dist=random.uniform(30.0, 48.0),
+                    size=random.uniform(1.8, 3.0),
+                    color=palette[i % len(palette)],
+                )
+                for i in range(10)
+            )
+        if preset == "firefly":
+            palette = ("#FDE047", "#BEF264", "#5EEAD4", "#FDBA74")
+            return tuple(
+                _FireflyParticle(
+                    angle=base_angle + (i / 12.0) * math.tau + random.uniform(-0.25, 0.25),
+                    dist=random.uniform(24.0, 46.0),
+                    lift=random.uniform(10.0, 24.0),
+                    phase=random.uniform(0.0, math.tau),
+                    size=random.uniform(2.2, 3.8),
+                    color=palette[i % len(palette)],
+                )
+                for i in range(12)
+            )
+        return tuple(
+            _DropletParticle(
+                angle=base_angle + (i / 8.0) * math.tau + random.uniform(-0.20, 0.20),
+                dist=random.uniform(30.0, 48.0),
+                size=random.uniform(2.0, 3.4),
+                color="#38BDF8" if i % 2 == 0 else "#7DD3FC",
+            )
+            for i in range(8)
+        )
 
     def start(self) -> None:
         self.showNormal()
@@ -83,7 +256,7 @@ class ClickRippleWindow(QRasterWindow):
 
     def _on_value_changed(self, value) -> None:
         if not self._closed:
-            self._inner_radius = float(value)
+            self._progress = max(0.0, min(1.0, float(value)))
             self.update()
 
     def finish(self) -> None:
@@ -105,19 +278,212 @@ class ClickRippleWindow(QRasterWindow):
         painter.fillRect(0, 0, self.width(), self.height(), Qt.GlobalColor.transparent)
         painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        painter.setPen(Qt.PenStyle.NoPen)
-
-        progress = min(1.0, max(0.0, self._inner_radius / self.OUTER_RADIUS))
-        alpha = max(8, int(round(110 * (1.0 - progress * 0.75))))
-        painter.setBrush(QColor(250, 204, 21, alpha))
 
         center = QPointF(self.width() / 2.0, self.height() / 2.0)
-        outer = QPainterPath()
-        outer.addEllipse(center, self.OUTER_RADIUS, self.OUTER_RADIUS)
-        inner = QPainterPath()
-        inner.addEllipse(center, self._inner_radius, self._inner_radius)
-        painter.drawPath(outer.subtracted(inner))
+        t = self._progress
+        if self.preset == "starburst":
+            self._paint_starburst(painter, center, t)
+        elif self.preset == "confetti":
+            self._paint_confetti(painter, center, t)
+        elif self.preset == "cyber":
+            self._paint_cyber(painter, center, t)
+        elif self.preset == "firefly":
+            self._paint_firefly(painter, center, t)
+        else:
+            self._paint_ripple(painter, center, t)
         painter.end()
+
+    def _paint_starburst(self, painter: QPainter, center: QPointF, t: float) -> None:
+        cx, cy = center.x(), center.y()
+        e1 = _ease_out_quart(t)
+        if t < 0.25:
+            flash_alpha = (1.0 - t / 0.25) * 190.0
+            grad = QRadialGradient(center, 16.0)
+            grad.setColorAt(0.0, QColor(254, 249, 195, int(round(flash_alpha))))
+            grad.setColorAt(1.0, QColor(250, 204, 21, 0))
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(grad)
+            painter.drawEllipse(center, 16.0, 16.0)
+
+        pen = QPen(_with_alpha("#FACC15", (1.0 - t) * 200.0))
+        pen.setWidthF(max(1.0, 2.8 * (1.0 - t)))
+        painter.setPen(pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        r1 = 6.0 + 34.0 * e1
+        painter.drawEllipse(center, r1, r1)
+
+        if t > 0.08:
+            e2 = _ease_out_cubic((t - 0.08) / 0.92)
+            pen2 = QPen(_with_alpha("#FB923C", (1.0 - t) * 135.0))
+            pen2.setWidthF(max(0.8, 1.8 * (1.0 - t)))
+            painter.setPen(pen2)
+            r2 = 4.0 + 23.0 * e2
+            painter.drawEllipse(center, r2, r2)
+
+        for item in self._particles:
+            p: _StarParticle = item  # type: ignore[assignment]
+            if t <= p.delay:
+                continue
+            pt = min(1.0, (t - p.delay) / (1.0 - p.delay))
+            ep = _ease_out_quart(pt)
+            r = 5.0 + p.dist * ep
+            tail_r = max(2.0, r - 9.5 * (1.0 - pt))
+            cos_a = math.cos(p.angle)
+            sin_a = math.sin(p.angle)
+            px, py = cx + cos_a * r, cy + sin_a * r
+            tx, ty = cx + cos_a * tail_r, cy + sin_a * tail_r
+            fade = (1.0 - pt) ** 1.25
+
+            streak_pen = QPen(_with_alpha(p.color, fade * 165.0))
+            streak_pen.setWidthF(1.4)
+            streak_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            painter.setPen(streak_pen)
+            painter.drawLine(QPointF(tx, ty), QPointF(px, py))
+
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(_with_alpha(p.color, fade * 255.0))
+            if p.is_star:
+                painter.save()
+                painter.translate(px, py)
+                painter.rotate(math.degrees(p.angle + pt * 1.4))
+                painter.drawPath(_star_path(p.size * (1.0 - pt * 0.35)))
+                painter.restore()
+            else:
+                rad = p.size * 0.72 * (1.0 - pt * 0.3)
+                painter.drawEllipse(QPointF(px, py), rad, rad)
+
+    def _paint_confetti(self, painter: QPainter, center: QPointF, t: float) -> None:
+        cx, cy = center.x(), center.y()
+        dt = t * (self._duration_ms / 1000.0)
+        e = _ease_out_cubic(t)
+
+        ring_pen = QPen(_with_alpha("#38BDF8", (1.0 - t) * 140.0))
+        ring_pen.setWidthF(max(0.8, 2.0 * (1.0 - t)))
+        painter.setPen(ring_pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        ring_r = 5.0 + 26.0 * e
+        painter.drawEllipse(center, ring_r, ring_r)
+
+        drag = (1.0 - math.exp(-4.2 * dt)) / 4.2
+        gravity = 145.0 * dt * dt
+        scale = max(0.15, 1.0 - (t ** 1.6))
+        alpha = ((1.0 - t) ** 1.15) * 255.0
+
+        painter.setPen(Qt.PenStyle.NoPen)
+        for item in self._particles:
+            p: _ConfettiParticle = item  # type: ignore[assignment]
+            px = cx + p.vx * drag
+            py = cy + p.vy * drag + gravity
+            s = p.size * scale
+            painter.save()
+            painter.translate(px, py)
+            painter.rotate(math.degrees(p.rot + p.vrot * dt))
+            painter.setBrush(_with_alpha(p.color, alpha))
+            if p.shape == "circle":
+                painter.drawEllipse(QPointF(0.0, 0.0), s * 0.85, s * 0.85)
+            elif p.shape == "rect":
+                painter.drawRoundedRect(QRectF(-s * 1.15, -s * 0.55, s * 2.3, s * 1.1), 1.2, 1.2)
+            else:
+                diamond = QPainterPath()
+                diamond.moveTo(0.0, -s * 1.2)
+                diamond.lineTo(s * 0.9, 0.0)
+                diamond.lineTo(0.0, s * 1.2)
+                diamond.lineTo(-s * 0.9, 0.0)
+                diamond.closeSubpath()
+                painter.drawPath(diamond)
+            painter.restore()
+
+    def _paint_cyber(self, painter: QPainter, center: QPointF, t: float) -> None:
+        cx, cy = center.x(), center.y()
+        e = _ease_out_quart(t)
+        inner_r = 4.0 + 22.0 * e
+        outer_r = 8.0 + 36.0 * e
+
+        inner_pen = QPen(_with_alpha("#22D3EE", (1.0 - t) * 210.0))
+        inner_pen.setWidthF(max(1.0, 2.2 * (1.0 - t)))
+        painter.setPen(inner_pen)
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawEllipse(center, inner_r, inner_r)
+
+        arc_pen = QPen(_with_alpha("#818CF8", (1.0 - t) * 220.0))
+        arc_pen.setWidthF(max(1.1, 2.4 * (1.0 - t)))
+        arc_pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(arc_pen)
+        arc_rect = QRectF(cx - outer_r, cy - outer_r, outer_r * 2.0, outer_r * 2.0)
+        span_deg = math.degrees(1.18 * (1.0 - t * 0.35))
+        for k in range(3):
+            a0_deg = math.degrees(self._base_angle + t * 2.1 + (k * math.tau) / 3.0)
+            painter.drawArc(arc_rect, int(round(-a0_deg * 16)), int(round(-span_deg * 16)))
+
+        swirl_ease = _ease_out_cubic(t)
+        alpha = ((1.0 - t) ** 1.3) * 255.0
+        painter.setPen(Qt.PenStyle.NoPen)
+        for item in self._particles:
+            p: _CyberParticle = item  # type: ignore[assignment]
+            ang = p.angle + p.swirl * swirl_ease
+            r = 6.0 + p.dist * e
+            px = cx + math.cos(ang) * r
+            py = cy + math.sin(ang) * r
+            rad = p.size * (1.0 - t * 0.3)
+            painter.setBrush(_with_alpha(p.color, alpha))
+            painter.drawEllipse(QPointF(px, py), rad, rad)
+
+    def _paint_firefly(self, painter: QPainter, center: QPointF, t: float) -> None:
+        cx, cy = center.x(), center.y()
+        e = _ease_out_cubic(t)
+        glow_r = 12.0 + 28.0 * e
+
+        grad = QRadialGradient(center, glow_r)
+        grad.setColorAt(0.0, _with_alpha("#FDE047", (1.0 - t) * 72.0))
+        grad.setColorAt(1.0, QColor(94, 234, 212, 0))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(grad)
+        painter.drawEllipse(center, glow_r, glow_r)
+
+        fade = (1.0 - t) ** 1.15
+        for item in self._particles:
+            p: _FireflyParticle = item  # type: ignore[assignment]
+            r = 4.0 + p.dist * e
+            wobble = math.sin(t * 6.0 + p.phase) * 3.5
+            px = cx + math.cos(p.angle) * r + wobble
+            py = cy + math.sin(p.angle) * r - p.lift * t * t
+            pt_center = QPointF(px, py)
+
+            painter.setBrush(_with_alpha(p.color, fade * 82.0))
+            painter.drawEllipse(pt_center, p.size * 2.4, p.size * 2.4)
+            painter.setBrush(_with_alpha(p.color, fade * 242.0))
+            painter.drawEllipse(pt_center, p.size * 0.85, p.size * 0.85)
+
+    def _paint_ripple(self, painter: QPainter, center: QPointF, t: float) -> None:
+        cx, cy = center.x(), center.y()
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        rings = (
+            (0.00, 40.0, 2.6, 204.0),
+            (0.14, 31.0, 2.0, 158.0),
+            (0.28, 22.0, 1.5, 122.0),
+        )
+        for delay, max_r, width, base_alpha in rings:
+            if t < delay:
+                continue
+            rt = (t - delay) / (1.0 - delay)
+            er = _ease_out_cubic(rt)
+            pen = QPen(_with_alpha("#38BDF8", (1.0 - rt) * base_alpha))
+            pen.setWidthF(max(0.8, width * (1.0 - rt)))
+            painter.setPen(pen)
+            rad = 4.0 + max_r * er
+            painter.drawEllipse(center, rad, rad)
+
+        ep = _ease_out_quart(t)
+        alpha = ((1.0 - t) ** 1.35) * 255.0
+        painter.setPen(Qt.PenStyle.NoPen)
+        for item in self._particles:
+            p: _DropletParticle = item  # type: ignore[assignment]
+            r = 6.0 + p.dist * ep
+            px = cx + math.cos(p.angle) * r
+            py = cy + math.sin(p.angle) * r
+            rad = p.size * (1.0 - t * 0.35)
+            painter.setBrush(_with_alpha(p.color, alpha))
+            painter.drawEllipse(QPointF(px, py), rad, rad)
 
 
 # Keep alias for backwards compatibility with any external import.
@@ -125,9 +491,10 @@ ClickRippleWidget = ClickRippleWindow
 
 
 class _ClickWatcher(QObject):
-    def __init__(self) -> None:
+    def __init__(self, *, active: bool = True, preset: str = DEFAULT_PRESET) -> None:
         super().__init__(None)
-        self.active = True
+        self.active = active
+        self.preset = preset if preset in PRESET_DURATIONS else DEFAULT_PRESET
         self._was_down = False
         self._ripples: set[ClickRippleWindow] = set()
         self._user32 = ctypes.windll.user32 if sys.platform.startswith("win32") else None
@@ -149,8 +516,9 @@ class _ClickWatcher(QObject):
     def _discard_ripple(self, ripple: ClickRippleWindow) -> None:
         self._ripples.discard(ripple)
 
-    def _spawn_ripple(self, pos: QPoint) -> None:
-        ripple = ClickRippleWindow(pos, on_finished=self._discard_ripple)
+    def _spawn_ripple(self, pos: QPoint, *, preset: str | None = None) -> None:
+        chosen = preset if preset in PRESET_DURATIONS else self.preset
+        ripple = ClickRippleWindow(pos, preset=chosen, on_finished=self._discard_ripple)
         self._ripples.add(ripple)
         ripple.start()
 
@@ -165,9 +533,48 @@ class _ClickWatcher(QObject):
 class _ClickRuntime:
     def __init__(self) -> None:
         self.watcher: _ClickWatcher | None = None
+        self.active: bool = True
+        self.preset: str = DEFAULT_PRESET
+        self._state_file: Path | None = None
 
-    def start(self, _context: AppContext) -> _ClickWatcher:
-        watcher = _ClickWatcher()
+    def _load_state(self, state_file: Path) -> None:
+        self._state_file = state_file
+        if not state_file.is_file():
+            return
+        try:
+            payload = json.loads(state_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError, TypeError):
+            return
+        if not isinstance(payload, dict):
+            return
+        if isinstance(payload.get("active"), bool):
+            self.active = payload["active"]
+        saved_preset = payload.get("preset")
+        if isinstance(saved_preset, str) and saved_preset in PRESET_DURATIONS:
+            self.preset = saved_preset
+
+    def _save_state(self, context: AppContext | None = None) -> None:
+        target = self._state_file
+        if target is None and context is not None:
+            target = context.data_dir / "settings.json"
+            self._state_file = target
+        if target is None:
+            return
+        try:
+            target.write_text(
+                json.dumps({"active": self.active, "preset": self.preset}, indent=2),
+                encoding="utf-8",
+            )
+        except OSError:
+            pass
+
+    def _ensure_loaded(self, context: AppContext) -> None:
+        if self._state_file is None:
+            self._load_state(context.data_dir / "settings.json")
+
+    def start(self, context: AppContext) -> _ClickWatcher:
+        self._load_state(context.data_dir / "settings.json")
+        watcher = _ClickWatcher(active=self.active, preset=self.preset)
         self.watcher = watcher
         return watcher
 
@@ -176,12 +583,31 @@ class _ClickRuntime:
             self.watcher = None
         watcher.shutdown()
 
-    def is_checked(self, _context: AppContext) -> bool:
-        return self.watcher is not None and self.watcher.active
+    def is_checked(self, context: AppContext) -> bool:
+        self._ensure_loaded(context)
+        return self.active if self.watcher is None else self.watcher.active
 
-    def toggle(self, _context: AppContext) -> None:
+    def toggle(self, context: AppContext) -> None:
+        self._ensure_loaded(context)
+        self.active = not self.active
         if self.watcher is not None:
-            self.watcher.active = not self.watcher.active
+            self.watcher.active = self.active
+        self._save_state(context)
+
+    def is_preset_checked(self, preset_id: str, context: AppContext) -> bool:
+        self._ensure_loaded(context)
+        return self.preset == preset_id
+
+    def select_preset(self, preset_id: str, context: AppContext) -> None:
+        if preset_id not in PRESET_DURATIONS:
+            return
+        self.preset = preset_id
+        self.active = True
+        if self.watcher is not None:
+            self.watcher.preset = preset_id
+            self.watcher.active = True
+            self.watcher._spawn_ripple(QCursor.pos(), preset=preset_id)
+        self._save_state(context)
 
 
 def register(registrar) -> None:
@@ -197,7 +623,7 @@ def register(registrar) -> None:
     registrar.register_tray_action(
         TrayActionContribution(
             id=f"{PLUGIN_ID}.toggle",
-            label=_t("启用鼠标点击水波纹", "Enable Mouse Click Ripple"),
+            label=_t("启用鼠标点击特效", "Enable Mouse Click Effect"),
             icon=icon,
             triggered=runtime.toggle,
             checkable=True,
@@ -205,3 +631,14 @@ def register(registrar) -> None:
             order=50,
         )
     )
+    for index, (preset_id, zh_name, en_name, _duration) in enumerate(PRESET_DEFS, start=1):
+        registrar.register_tray_action(
+            TrayActionContribution(
+                id=f"{PLUGIN_ID}.preset.{preset_id}",
+                label=_t(f"点击特效：{zh_name}", f"Click Effect: {en_name}"),
+                triggered=lambda ctx, pid=preset_id: runtime.select_preset(pid, ctx),
+                checkable=True,
+                is_checked=lambda ctx, pid=preset_id: runtime.is_preset_checked(pid, ctx),
+                order=50 + index,
+            )
+        )
