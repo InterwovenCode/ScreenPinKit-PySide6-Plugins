@@ -2,13 +2,21 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 import ctypes
 import sys
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QPoint, QPointF, Qt, QTimer, QVariantAnimation
-from PySide6.QtGui import QColor, QCursor, QIcon, QPainter, QPainterPath
-from PySide6.QtWidgets import QWidget
+from PySide6.QtGui import (
+    QColor,
+    QCursor,
+    QIcon,
+    QPainter,
+    QPainterPath,
+    QRasterWindow,
+    QSurfaceFormat,
+)
 
 from screenpinkit.i18n import get_language
 from screenpinkit.plugins import (
@@ -26,26 +34,39 @@ def _t(zh: str, en: str) -> str:
     return en if get_language() == "en" else zh
 
 
-class ClickRippleWidget(QWidget):
-    """Transient click-through expanding ring ripple widget."""
+class ClickRippleWindow(QRasterWindow):
+    """Transient non-activating, click-through expanding ring ripple window.
+
+    Uses ``QRasterWindow`` with ``WindowDoesNotAcceptFocus`` instead of ``QWidget`` so showing
+    a ripple mid-click never steals Win32 activation from popups and never triggers QtWidgets'
+    ``QWidgetWindow::event(QEvent::WindowBlocked)`` (which resets global ``qt_button_down``
+    inside modal dialogs such as ``QColorDialog`` and ``QFontDialog``).
+    """
 
     OUTER_RADIUS = 40.0
 
-    def __init__(self, center_pos: QPoint) -> None:
+    def __init__(
+        self,
+        center_pos: QPoint,
+        on_finished: Callable[[ClickRippleWindow], None] | None = None,
+    ) -> None:
         super().__init__(None)
-        self.setWindowFlags(
+        self._on_finished = on_finished
+        self._closed = False
+        surface = QSurfaceFormat()
+        surface.setAlphaBufferSize(8)
+        self.setFormat(surface)
+        self.setFlags(
             Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.WindowStaysOnTopHint
             | Qt.WindowType.Tool
             | Qt.WindowType.WindowTransparentForInput
+            | Qt.WindowType.WindowDoesNotAcceptFocus
         )
-        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
 
         diameter = int(self.OUTER_RADIUS * 2 + 12)
-        self.setFixedSize(diameter, diameter)
-        self.move(center_pos.x() - diameter // 2, center_pos.y() - diameter // 2)
+        self.resize(diameter, diameter)
+        self.setPosition(center_pos.x() - diameter // 2, center_pos.y() - diameter // 2)
 
         self._inner_radius = 4.0
         self._anim = QVariantAnimation(self)
@@ -53,25 +74,42 @@ class ClickRippleWidget(QWidget):
         self._anim.setEndValue(self.OUTER_RADIUS)
         self._anim.setDuration(380)
         self._anim.valueChanged.connect(self._on_value_changed)
-        self._anim.finished.connect(self.close)
+        self._anim.finished.connect(self.finish)
 
-    def showEvent(self, event) -> None:
-        super().showEvent(event)
+    def start(self) -> None:
+        self.showNormal()
+        self.update()
         self._anim.start()
 
     def _on_value_changed(self, value) -> None:
-        self._inner_radius = float(value)
-        self.update()
+        if not self._closed:
+            self._inner_radius = float(value)
+            self.update()
+
+    def finish(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        self._anim.stop()
+        self.close()
+        callback, self._on_finished = self._on_finished, None
+        if callback is not None:
+            callback(self)
+        self.deleteLater()
 
     def paintEvent(self, _event) -> None:
+        if self._closed:
+            return
         painter = QPainter(self)
+        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
+        painter.fillRect(0, 0, self.width(), self.height(), Qt.GlobalColor.transparent)
+        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         painter.setPen(Qt.PenStyle.NoPen)
 
         progress = min(1.0, max(0.0, self._inner_radius / self.OUTER_RADIUS))
         alpha = max(8, int(round(110 * (1.0 - progress * 0.75))))
-        color = QColor(250, 204, 21, alpha)
-        painter.setBrush(color)
+        painter.setBrush(QColor(250, 204, 21, alpha))
 
         center = QPointF(self.width() / 2.0, self.height() / 2.0)
         outer = QPainterPath()
@@ -82,12 +120,16 @@ class ClickRippleWidget(QWidget):
         painter.end()
 
 
+# Keep alias for backwards compatibility with any external import.
+ClickRippleWidget = ClickRippleWindow
+
+
 class _ClickWatcher(QObject):
     def __init__(self) -> None:
         super().__init__(None)
         self.active = True
         self._was_down = False
-        self._ripples: set[ClickRippleWidget] = set()
+        self._ripples: set[ClickRippleWindow] = set()
         self._user32 = ctypes.windll.user32 if sys.platform.startswith("win32") else None
         self._timer = QTimer(self)
         self._timer.setInterval(16)
@@ -104,16 +146,18 @@ class _ClickWatcher(QObject):
             self._spawn_ripple(QCursor.pos())
         self._was_down = is_down
 
+    def _discard_ripple(self, ripple: ClickRippleWindow) -> None:
+        self._ripples.discard(ripple)
+
     def _spawn_ripple(self, pos: QPoint) -> None:
-        ripple = ClickRippleWidget(pos)
+        ripple = ClickRippleWindow(pos, on_finished=self._discard_ripple)
         self._ripples.add(ripple)
-        ripple.destroyed.connect(lambda _obj=None, w=ripple: self._ripples.discard(w))
-        ripple.show()
+        ripple.start()
 
     def shutdown(self) -> None:
         self._timer.stop()
         for ripple in list(self._ripples):
-            ripple.close()
+            ripple.finish()
         self._ripples.clear()
         self.deleteLater()
 

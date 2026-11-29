@@ -122,13 +122,13 @@
         "darwin",
         "linux"
       ],
-      "icon": "https://raw.githubusercontent.com/InterwovenCode/ScreenPinKit-PySide6-Plugins/v1.0.0/plugins/desktop_effect/icons/desktop_effect.svg",
+      "icon": "https://raw.githubusercontent.com/InterwovenCode/ScreenPinKit-PySide6-Plugins/v1.0.1/plugins/desktop_effect/icons/desktop_effect.svg",
       "screenshots": [],
-      "version": "1.0.0",
+      "version": "1.0.1",
       "api_version": 2,
       "source": {
         "repository": "https://github.com/InterwovenCode/ScreenPinKit-PySide6-Plugins.git",
-        "ref": "v1.0.0",
+        "ref": "v1.0.1",
         "subdir": "plugins/desktop_effect"
       }
     },
@@ -152,13 +152,13 @@
       "platforms": [
         "win32"
       ],
-      "icon": "https://raw.githubusercontent.com/InterwovenCode/ScreenPinKit-PySide6-Plugins/v1.0.0/plugins/mouse_click_effect/icons/mouse_click_effect.svg",
+      "icon": "https://raw.githubusercontent.com/InterwovenCode/ScreenPinKit-PySide6-Plugins/v1.0.1/plugins/mouse_click_effect/icons/mouse_click_effect.svg",
       "screenshots": [],
-      "version": "1.0.0",
+      "version": "1.0.1",
       "api_version": 2,
       "source": {
         "repository": "https://github.com/InterwovenCode/ScreenPinKit-PySide6-Plugins.git",
-        "ref": "v1.0.0",
+        "ref": "v1.0.1",
         "subdir": "plugins/mouse_click_effect"
       }
     },
