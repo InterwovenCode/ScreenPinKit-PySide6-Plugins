@@ -139,8 +139,8 @@
         "en": "Mouse Click Ripple"
       },
       "description": {
-        "zh": "在 Windows 桌面左键点击处绽放 5 款可切换粒子特效（星芒迸发、霓虹礼花、流光双环、萤火微尘、水墨涟漪），托盘一键切换且完全鼠标穿透。",
-        "en": "Show 5 switchable click-through particle effects (Starburst, Confetti, Cyber Pulse, Firefly, Ripple) on left click."
+        "zh": "在 Windows 桌面左键点击处绽放粒子与波纹特效，支持在插件设置中切换 5 款样式（星芒迸发、霓虹礼花、流光双环、萤火微尘、水墨涟漪）并调节缩放比例，托盘一键开关且完全鼠标穿透。",
+        "en": "Show click-through particle & ripple effects on left click, with 5 switchable styles (Starburst, Confetti, Cyber Pulse, Firefly, Ripple) and adjustable scale in plugin settings."
       },
       "author": "yaoxuanzhi",
       "homepage": "https://github.com/InterwovenCode/ScreenPinKit-PySide6-Plugins/tree/main/plugins/mouse_click_effect",
@@ -153,13 +153,13 @@
       "platforms": [
         "win32"
       ],
-      "icon": "https://raw.githubusercontent.com/InterwovenCode/ScreenPinKit-PySide6-Plugins/v1.1.0/plugins/mouse_click_effect/icons/mouse_click_effect.svg",
+      "icon": "https://raw.githubusercontent.com/InterwovenCode/ScreenPinKit-PySide6-Plugins/v1.2.0/plugins/mouse_click_effect/icons/mouse_click_effect.svg",
       "screenshots": [],
-      "version": "1.1.0",
+      "version": "1.2.0",
       "api_version": 2,
       "source": {
         "repository": "https://github.com/InterwovenCode/ScreenPinKit-PySide6-Plugins.git",
-        "ref": "v1.1.0",
+        "ref": "v1.2.0",
         "subdir": "plugins/mouse_click_effect"
       }
     },

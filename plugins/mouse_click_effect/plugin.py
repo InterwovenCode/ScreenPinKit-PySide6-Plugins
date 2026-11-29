@@ -28,6 +28,7 @@ from screenpinkit.i18n import get_language
 from screenpinkit.plugins import (
     AppContext,
     AppExtensionContribution,
+    PluginSettingContribution,
     TrayActionContribution,
 )
 
@@ -36,6 +37,9 @@ _ICON_PATH = Path(__file__).resolve().parent / "icons" / "mouse_click_effect.svg
 _VK_LBUTTON = 0x01
 
 DEFAULT_PRESET = "starburst"
+DEFAULT_SCALE_PCT = 100
+MIN_SCALE_PCT = 60
+MAX_SCALE_PCT = 150
 PRESET_DEFS: tuple[tuple[str, str, str, int], ...] = (
     ("starburst", "星芒迸发", "Starburst Sparks", 460),
     ("confetti", "霓虹礼花", "Confetti Pop", 520),
@@ -48,6 +52,10 @@ PRESET_DURATIONS: dict[str, int] = {pid: dur for pid, _zh, _en, dur in PRESET_DE
 
 def _t(zh: str, en: str) -> str:
     return en if get_language() == "en" else zh
+
+
+def _clamp_scale_pct(value: int | float) -> int:
+    return max(MIN_SCALE_PCT, min(MAX_SCALE_PCT, int(round(value))))
 
 
 def _ease_out_cubic(t: float) -> float:
@@ -147,10 +155,12 @@ class ClickRippleWindow(QRasterWindow):
         center_pos: QPoint,
         *,
         preset: str = DEFAULT_PRESET,
+        scale: float = 1.0,
         on_finished: Callable[[ClickRippleWindow], None] | None = None,
     ) -> None:
         super().__init__(None)
         self.preset = preset if preset in PRESET_DURATIONS else DEFAULT_PRESET
+        self.scale = max(0.1, float(scale))
         self._on_finished = on_finished
         self._closed = False
         self._progress = 0.0
@@ -168,8 +178,9 @@ class ClickRippleWindow(QRasterWindow):
             | Qt.WindowType.WindowDoesNotAcceptFocus
         )
 
-        half = self.DIAMETER // 2
-        self.resize(self.DIAMETER, self.DIAMETER)
+        diameter = max(84, int(round(self.DIAMETER * self.scale)))
+        half = diameter // 2
+        self.resize(diameter, diameter)
         self.setPosition(center_pos.x() - half, center_pos.y() - half)
 
         self._duration_ms = PRESET_DURATIONS[self.preset]
@@ -280,6 +291,9 @@ class ClickRippleWindow(QRasterWindow):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
 
         center = QPointF(self.width() / 2.0, self.height() / 2.0)
+        painter.translate(center)
+        painter.scale(self.scale, self.scale)
+        painter.translate(-center)
         t = self._progress
         if self.preset == "starburst":
             self._paint_starburst(painter, center, t)
@@ -491,10 +505,17 @@ ClickRippleWidget = ClickRippleWindow
 
 
 class _ClickWatcher(QObject):
-    def __init__(self, *, active: bool = True, preset: str = DEFAULT_PRESET) -> None:
+    def __init__(
+        self,
+        *,
+        active: bool = True,
+        preset: str = DEFAULT_PRESET,
+        scale_pct: int = DEFAULT_SCALE_PCT,
+    ) -> None:
         super().__init__(None)
         self.active = active
         self.preset = preset if preset in PRESET_DURATIONS else DEFAULT_PRESET
+        self.scale_pct = _clamp_scale_pct(scale_pct)
         self._was_down = False
         self._ripples: set[ClickRippleWindow] = set()
         self._user32 = ctypes.windll.user32 if sys.platform.startswith("win32") else None
@@ -516,9 +537,21 @@ class _ClickWatcher(QObject):
     def _discard_ripple(self, ripple: ClickRippleWindow) -> None:
         self._ripples.discard(ripple)
 
-    def _spawn_ripple(self, pos: QPoint, *, preset: str | None = None) -> None:
+    def _spawn_ripple(
+        self,
+        pos: QPoint,
+        *,
+        preset: str | None = None,
+        scale: float | None = None,
+    ) -> None:
         chosen = preset if preset in PRESET_DURATIONS else self.preset
-        ripple = ClickRippleWindow(pos, preset=chosen, on_finished=self._discard_ripple)
+        chosen_scale = (self.scale_pct / 100.0) if scale is None else float(scale)
+        ripple = ClickRippleWindow(
+            pos,
+            preset=chosen,
+            scale=chosen_scale,
+            on_finished=self._discard_ripple,
+        )
         self._ripples.add(ripple)
         ripple.start()
 
@@ -535,6 +568,7 @@ class _ClickRuntime:
         self.watcher: _ClickWatcher | None = None
         self.active: bool = True
         self.preset: str = DEFAULT_PRESET
+        self.scale_pct: int = DEFAULT_SCALE_PCT
         self._state_file: Path | None = None
 
     def _load_state(self, state_file: Path) -> None:
@@ -552,6 +586,9 @@ class _ClickRuntime:
         saved_preset = payload.get("preset")
         if isinstance(saved_preset, str) and saved_preset in PRESET_DURATIONS:
             self.preset = saved_preset
+        saved_scale = payload.get("scale")
+        if not isinstance(saved_scale, bool) and isinstance(saved_scale, (int, float)):
+            self.scale_pct = _clamp_scale_pct(saved_scale)
 
     def _save_state(self, context: AppContext | None = None) -> None:
         target = self._state_file
@@ -561,8 +598,16 @@ class _ClickRuntime:
         if target is None:
             return
         try:
+            target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(
-                json.dumps({"active": self.active, "preset": self.preset}, indent=2),
+                json.dumps(
+                    {
+                        "active": self.active,
+                        "preset": self.preset,
+                        "scale": self.scale_pct,
+                    },
+                    indent=2,
+                ),
                 encoding="utf-8",
             )
         except OSError:
@@ -574,7 +619,11 @@ class _ClickRuntime:
 
     def start(self, context: AppContext) -> _ClickWatcher:
         self._load_state(context.data_dir / "settings.json")
-        watcher = _ClickWatcher(active=self.active, preset=self.preset)
+        watcher = _ClickWatcher(
+            active=self.active,
+            preset=self.preset,
+            scale_pct=self.scale_pct,
+        )
         self.watcher = watcher
         return watcher
 
@@ -594,19 +643,34 @@ class _ClickRuntime:
             self.watcher.active = self.active
         self._save_state(context)
 
-    def is_preset_checked(self, preset_id: str, context: AppContext) -> bool:
+    def get_preset(self, context: AppContext) -> str:
         self._ensure_loaded(context)
-        return self.preset == preset_id
+        return self.preset if self.watcher is None else self.watcher.preset
 
-    def select_preset(self, preset_id: str, context: AppContext) -> None:
-        if preset_id not in PRESET_DURATIONS:
+    def set_preset(self, context: AppContext, value: object) -> None:
+        self._ensure_loaded(context)
+        new_preset = str(value)
+        if new_preset not in PRESET_DURATIONS:
             return
-        self.preset = preset_id
-        self.active = True
+        self.preset = new_preset
         if self.watcher is not None:
-            self.watcher.preset = preset_id
-            self.watcher.active = True
-            self.watcher._spawn_ripple(QCursor.pos(), preset=preset_id)
+            self.watcher.preset = new_preset
+        self._save_state(context)
+        if self.watcher is not None and self.watcher.active:
+            self.watcher._spawn_ripple(QCursor.pos(), preset=new_preset)
+
+    def get_scale(self, context: AppContext) -> int:
+        self._ensure_loaded(context)
+        return self.scale_pct if self.watcher is None else self.watcher.scale_pct
+
+    def set_scale(self, context: AppContext, value: object) -> None:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return
+        self._ensure_loaded(context)
+        clamped = _clamp_scale_pct(value)
+        self.scale_pct = clamped
+        if self.watcher is not None:
+            self.watcher.scale_pct = clamped
         self._save_state(context)
 
 
@@ -631,14 +695,37 @@ def register(registrar) -> None:
             order=50,
         )
     )
-    for index, (preset_id, zh_name, en_name, _duration) in enumerate(PRESET_DEFS, start=1):
-        registrar.register_tray_action(
-            TrayActionContribution(
-                id=f"{PLUGIN_ID}.preset.{preset_id}",
-                label=_t(f"点击特效：{zh_name}", f"Click Effect: {en_name}"),
-                triggered=lambda ctx, pid=preset_id: runtime.select_preset(pid, ctx),
-                checkable=True,
-                is_checked=lambda ctx, pid=preset_id: runtime.is_preset_checked(pid, ctx),
-                order=50 + index,
-            )
+    registrar.register_setting(
+        PluginSettingContribution(
+            id=f"{PLUGIN_ID}.setting.preset",
+            label=lambda: _t("点击特效样式", "Click Effect Style"),
+            description=lambda: _t(
+                "选择鼠标左键按下时绽放的粒子与波纹风格",
+                "Choose the particle and ripple style shown on left click",
+            ),
+            kind="choice",
+            options=tuple(
+                (lambda zh=zh_name, en=en_name: _t(zh, en), preset_id)
+                for preset_id, zh_name, en_name, _duration in PRESET_DEFS
+            ),
+            get_value=runtime.get_preset,
+            set_value=runtime.set_preset,
+            order=10,
         )
+    )
+    registrar.register_setting(
+        PluginSettingContribution(
+            id=f"{PLUGIN_ID}.setting.scale",
+            label=lambda: _t("特效尺寸百分比", "Effect Scale (%)"),
+            description=lambda: _t(
+                "调整点击粒子与波纹的整体半径比例（默认 100%）",
+                "Scale the overall radius of click particles and ripples (default 100%)",
+            ),
+            kind="int",
+            minimum=MIN_SCALE_PCT,
+            maximum=MAX_SCALE_PCT,
+            get_value=runtime.get_scale,
+            set_value=runtime.set_scale,
+            order=20,
+        )
+    )

@@ -1,9 +1,9 @@
 [plugin]
 id = "com.interwovencode.mouse_click_effect"
 name = "鼠标点击特效"
-version = "1.1.0"
+version = "1.2.0"
 api_version = 2
 entry_module = "plugin"
 entry_callable = "register"
-description = "在 Windows 桌面左键点击处绽放 5 款可切换粒子与水波纹动效（星芒迸发、霓虹礼花、流光双环、萤火微尘、水墨涟漪）。"
+description = "在 Windows 桌面左键点击处绽放 5 款可切换粒子与水波纹动效（星芒迸发、霓虹礼花、流光双环、萤火微尘、水墨涟漪），支持在插件设置中切换样式与调整尺寸比例。"
 enabled_by_default = true
