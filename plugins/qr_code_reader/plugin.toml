@@ -1,7 +1,7 @@
 [plugin]
 id = "com.interwovencode.qr_code_reader"
 name = "二维码识别"
-version = "1.0.0"
+version = "1.0.1"
 api_version = 2
 entry_module = "plugin"
 entry_callable = "register"

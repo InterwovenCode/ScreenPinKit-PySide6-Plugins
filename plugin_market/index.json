@@ -75,8 +75,8 @@
         "en": "QR Code Reader"
       },
       "description": {
-        "zh": "在贴图右键菜单中添加“识别二维码 / 水印”，支持识别画面二维码及提取 LSB 隐藏二维码水印并自动复制。",
-        "en": "Decode visible QR codes or hidden LSB watermarks from the pin context menu and copy to clipboard."
+        "zh": "在贴图右键菜单中添加“二维码识别”，支持识别画面二维码及提取 LSB 隐藏二维码水印并在右下角信息栏展示结果与复制。",
+        "en": "Decode visible QR codes or hidden LSB watermarks from the pin context menu and show a copyable bottom-right info bar."
       },
       "author": "yaoxuanzhi",
       "homepage": "https://github.com/InterwovenCode/ScreenPinKit-PySide6-Plugins/tree/main/plugins/qr_code_reader",
@@ -90,13 +90,13 @@
         "darwin",
         "linux"
       ],
-      "icon": "https://raw.githubusercontent.com/InterwovenCode/ScreenPinKit-PySide6-Plugins/v1.0.0/plugins/qr_code_reader/icons/qr_code.svg",
+      "icon": "https://raw.githubusercontent.com/InterwovenCode/ScreenPinKit-PySide6-Plugins/v1.2.1/plugins/qr_code_reader/icons/qr_code.svg",
       "screenshots": [],
-      "version": "1.0.0",
+      "version": "1.0.1",
       "api_version": 2,
       "source": {
         "repository": "https://github.com/InterwovenCode/ScreenPinKit-PySide6-Plugins.git",
-        "ref": "v1.0.0",
+        "ref": "v1.2.1",
         "subdir": "plugins/qr_code_reader"
       }
     },
